@@ -115,20 +115,22 @@ jobs:
           merge-multiple: true
 
       - name: List release assets
-        run: ls -lh release-assets
+        run: find release-assets -type f -exec ls -lh {} +
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mapfile -d '' -t ASSETS < <(find release-assets -type f -print0)
+          printf 'Uploading: %s\n' "${ASSETS[@]}"
           if gh release view "v0.1.0" >/dev/null 2>&1; then
-            gh release upload "v0.1.0" release-assets/* --clobber
+            gh release upload "v0.1.0" "${ASSETS[@]}" --clobber
             gh release edit "v0.1.0" \
               --title "Huawei2Fit v0.1.0" \
               --notes-file docs/releases/v0.1.0.md \
               --latest
           else
-            gh release create "v0.1.0" release-assets/* \
+            gh release create "v0.1.0" "${ASSETS[@]}" \
               --title "Huawei2Fit v0.1.0" \
               --notes-file docs/releases/v0.1.0.md \
               --latest
