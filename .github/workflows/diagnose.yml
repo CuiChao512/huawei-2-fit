@@ -32,10 +32,21 @@ jobs:
             gh run view "$run_id" --log-failed > ci-status/release-failed.txt 2>&1 || true
             gh run view "$run_id" --log > ci-status/release-full.txt 2>&1 || true
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" > ci-status/release-jobs-api.json || true
-            for job_id in $(gh run view "$run_id" --json jobs --jq '.jobs[].databaseId'); do
+          for job_id in $(gh run view "$run_id" --json jobs --jq '.jobs[].databaseId'); do
               gh api "repos/$GITHUB_REPOSITORY/check-runs/$job_id/annotations" > "ci-status/annotations-$job_id.json" || true
             done
           fi
+          gh release view "v0.1.0" --json name,tagName,isDraft,isPrerelease,url,body,assets,publishedAt > ci-status/release.json || true
+          rm -rf /tmp/h2f-release
+          gh release download "v0.1.0" --dir /tmp/h2f-release > ci-status/release-download.txt 2>&1 || true
+          {
+            ls -lh /tmp/h2f-release || true
+            file /tmp/h2f-release/* || true
+            (cd /tmp/h2f-release && sha256sum *) || true
+            for zip in /tmp/h2f-release/*.zip; do
+              [ -f "$zip" ] && unzip -l "$zip" | sed -n '1,25p'
+            done
+          } > ci-status/release-assets-check.txt 2>&1 || true
           wc -l ci-status/*
 
       - name: Publish status branch for local inspection
