@@ -1,0 +1,41 @@
+name: Diagnose release workflow
+
+on:
+  push:
+    paths:
+      - ".github/workflows/diagnose.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Capture recent workflow run status and failed logs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p ci-status
+          gh run list --limit 20 --json databaseId,name,workflowName,status,conclusion,event,headSha,createdAt,updatedAt,url > ci-status/runs.json || true
+          run_id=$(gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId' || true)
+          echo "release_run_id=${run_id:-none}"
+          if [ -n "$run_id" ]; then
+            gh run view "$run_id" --json status,conclusion,jobs,url > ci-status/release-run.json || true
+            gh run view "$run_id" --log-failed > ci-status/release-failed.log 2>&1 || true
+            gh run view "$run_id" --log > ci-status/release-full.log 2>&1 || true
+          fi
+          wc -l ci-status/*
+
+      - name: Publish status branch for local inspection
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B ci-status
+          git add ci-status
+          git commit -m "chore: capture release workflow diagnostics"
+          git push --force origin ci-status
